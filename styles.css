@@ -602,6 +602,25 @@ input[type="text"] {
   padding: 16px 20px 32px;
   text-align: center;
   color: var(--muted);
+  display: grid;
+  gap: 8px;
+}
+
+.license {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.license-text {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.cc-icon {
+  width: 28px;
+  height: 28px;
 }
 
 .modal {
