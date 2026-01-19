@@ -709,12 +709,9 @@ function setPromptForCurrent() {
   const expected = expectedList[currentIndex];
   if (!expected) return;
   if (trainingMode === "locate") {
-    setMessage(`Ubica: ${expected.name} (${expected.symbol})`);
     updateDragCard(expected);
   } else {
-    setMessage(
-      `Di o escribe: ${expected.name} (o simbolo ${expected.symbol})`
-    );
+    setMessage("", "");
   }
 }
 
