@@ -1,0 +1,190 @@
+﻿<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tabla Periodica Interactiva</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner">
+      <h1>Tabla Periodica Interactiva</h1>
+      <p>Reto por columnas: adivina los elementos de un grupo en orden.</p>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel">
+      <div class="panel-row">
+        <div class="stat">
+          <span class="label">Grupo</span>
+          <span id="current-group" class="value">-</span>
+        </div>
+        <div class="stat">
+          <span class="label">Siguiente</span>
+          <span id="next-element" class="value">-</span>
+        </div>
+        <div class="stat">
+          <span class="label">Tiempo</span>
+          <span id="timer" class="value">00:00</span>
+        </div>
+        <div class="stat">
+          <span class="label">Puntos</span>
+          <span id="score" class="value">0</span>
+        </div>
+      </div>
+
+      <div class="panel-row controls">
+        <button id="start-btn" class="btn primary">Iniciar entrenamiento</button>
+        <button id="reset-btn" class="btn">Reiniciar</button>
+        <button id="skip-btn" class="btn ghost" disabled>Solucion</button>
+        <div class="mic-control">
+          <button id="mic-btn" class="btn ghost" disabled>Activar micro</button>
+          <span id="mic-status" class="mic-status">Microfono apagado</span>
+        </div>
+        <label class="toggle">
+          <input id="sound-toggle" type="checkbox" checked />
+          <span>Sonidos</span>
+        </label>
+        <button id="config-btn" class="btn">Filtrar</button>
+      </div>
+
+      <div class="panel-row input-row">
+        <input id="answer-input" type="text" placeholder="Escribe el simbolo o nombre" autocomplete="off" disabled />
+        <button id="check-btn" class="btn" disabled>Validar</button>
+      </div>
+
+      <div class="panel-row training-mode">
+        <div class="mode-title">Modo de entrenamiento</div>
+        <label class="toggle">
+          <input type="radio" name="training-mode" id="mode-group" value="group" checked />
+          <span>Grupo aleatorio</span>
+        </label>
+        <label class="toggle">
+          <input type="radio" name="training-mode" id="mode-random" value="random" />
+          <span>Elementos aleatorios</span>
+        </label>
+        <label class="toggle">
+          <input type="radio" name="training-mode" id="mode-locate" value="locate" />
+          <span>Ubicar en la tabla</span>
+        </label>
+        <label class="toggle">
+          <span>Cantidad:</span>
+          <select id="random-count">
+            <option value="5">5</option>
+            <option value="10" selected>10</option>
+            <option value="15">15</option>
+            <option value="20">20</option>
+            <option value="30">30</option>
+            <option value="all">Completa</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="message" class="message"></div>
+
+    </section>
+
+    <section class="board" aria-label="Tabla periodica">
+      <div class="table-wrap">
+        <div class="group-labels" aria-hidden="true">
+          <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>
+          <span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span>
+          <span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span>
+        </div>
+        <div class="table-area">
+          <div class="period-labels" aria-hidden="true">
+            <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span>
+          </div>
+          <div id="table" class="table"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="legend">
+      <h2>Reglas</h2>
+      <ul>
+        <li>Usa Filtrar para elegir los elementos a estudiar.</li>
+        <li>La tabla empieza vacia.</li>
+        <li>El entrenamiento puede ser por grupo o por elementos aleatorios.</li>
+        <li>En modo grupo, se responde en orden de numero atomico.</li>
+        <li>Puedes hablar, escribir o hacer clic (si esta activo).</li>
+      </ul>
+      <div class="meta">
+        <p><strong>Nota:</strong> al iniciar, el navegador pedira permiso de microfono.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Proyecto: tabla periodica interactiva</span>
+  </footer>
+
+  <div id="config-modal" class="modal" aria-hidden="true">
+      <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="config-title">
+        <div class="modal-header">
+        <h2 id="config-title">Filtrar elementos</h2>
+        <button id="close-config" class="btn ghost">Cerrar</button>
+      </div>
+      <div class="modal-actions">
+        <button id="select-all" class="btn">Seleccionar todo</button>
+        <button id="select-none" class="btn ghost">Deseleccionar todo</button>
+        <span id="selection-count" class="selection-count">0 seleccionados</span>
+      </div>
+      <div id="selection-table" class="table selection-table" aria-label="Tabla periodica para seleccionar"></div>
+      <p class="modal-note">La configuracion se guarda automaticamente.</p>
+    </div>
+  </div>
+
+  <div id="info-float" class="info-card info-float" aria-live="polite" aria-hidden="true">
+    <h2>Elemento seleccionado</h2>
+    <div class="info-title">
+      <span id="info-name">-</span>
+      <span class="info-symbol">(<span id="info-symbol">-</span>)</span>
+    </div>
+    <div class="info-grid">
+      <div class="info-item">
+        <span class="label">DNI atomico</span>
+        <span id="info-atomic">-</span>
+      </div>
+      <div class="info-item">
+        <span class="label">Masa aproximada</span>
+        <span id="info-mass">-</span>
+      </div>
+      <div class="info-item">
+        <span class="label">Familia</span>
+        <span id="info-family">-</span>
+      </div>
+      <div class="info-item">
+        <span class="label">Fase</span>
+        <span id="info-phase">-</span>
+      </div>
+      <div class="info-item">
+        <span class="label">Grupo / Periodo</span>
+        <span id="info-group-period">-</span>
+      </div>
+      <div class="info-item">
+        <span class="label">Descubierto por</span>
+        <span id="info-discovered">-</span>
+      </div>
+    </div>
+    <div class="info-block">
+      <h3>Distribucion de electrones</h3>
+      <p id="info-config">-</p>
+    </div>
+    <div class="info-block">
+      <h3>Un poco sobre este elemento</h3>
+      <p id="info-summary">Selecciona un elemento para ver la informacion.</p>
+    </div>
+  </div>
+
+  <div id="drag-card" class="drag-card" aria-hidden="true">
+    <div class="drag-symbol" id="drag-symbol">-</div>
+    <div class="drag-name" id="drag-name">-</div>
+  </div>
+
+  <script src="data/PeriodicTableJSON.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
