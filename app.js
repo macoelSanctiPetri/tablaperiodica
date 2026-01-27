@@ -161,6 +161,10 @@ const infoGroupPeriodEl = document.getElementById("info-group-period");
 const infoDiscoveredEl = document.getElementById("info-discovered");
 const infoConfigEl = document.getElementById("info-config");
 const infoSummaryEl = document.getElementById("info-summary");
+const moellerDiagramEl = document.getElementById("moeller-diagram");
+const moellerExplainEl = document.getElementById("moeller-explain");
+const bohrDiagramEl = document.getElementById("bohr-diagram");
+const bohrLegendEl = document.getElementById("bohr-legend");
 
 let activeGroup = null;
 let currentIndex = 0;
@@ -176,6 +180,7 @@ let micEnabled = false;
 const selectedSymbols = new Set();
 const STORAGE_KEY = "tabla-periodica-seleccion";
 const detailsBySymbol = new Map();
+const detailsByAtomic = new Map();
 let infoSelectedCell = null;
 const spanishSummaryCache = new Map();
 const SUMMARY_STORAGE_KEY = "tabla-periodica-resumenes-es";
@@ -184,6 +189,34 @@ let dragCurrentSymbol = null;
 let soundEnabled = true;
 let audioCtx = null;
 const SOUND_STORAGE_KEY = "tabla-periodica-sonidos";
+const ORBITAL_CAPACITY = { s: 2, p: 6, d: 10, f: 14 };
+const ORBITAL_COLORS = {
+  s: { fill: "rgba(0, 210, 255, 0.9)", stroke: "rgba(0, 210, 255, 0.95)" },
+  p: { fill: "rgba(255, 90, 0, 0.9)", stroke: "rgba(255, 90, 0, 0.95)" },
+  d: { fill: "rgba(160, 0, 255, 0.9)", stroke: "rgba(160, 0, 255, 0.95)" },
+  f: { fill: "rgba(255, 215, 0, 0.9)", stroke: "rgba(255, 215, 0, 0.95)" }
+};
+const ORBITAL_ORDER = [
+  { n: 1, l: "s" },
+  { n: 2, l: "s" },
+  { n: 2, l: "p" },
+  { n: 3, l: "s" },
+  { n: 3, l: "p" },
+  { n: 4, l: "s" },
+  { n: 3, l: "d" },
+  { n: 4, l: "p" },
+  { n: 5, l: "s" },
+  { n: 4, l: "d" },
+  { n: 5, l: "p" },
+  { n: 6, l: "s" },
+  { n: 4, l: "f" },
+  { n: 5, l: "d" },
+  { n: 6, l: "p" },
+  { n: 7, l: "s" },
+  { n: 5, l: "f" },
+  { n: 6, l: "d" },
+  { n: 7, l: "p" }
+];
 
 const CATEGORY_MAP = {
   alkali: ["Li", "Na", "K", "Rb", "Cs", "Fr"],
@@ -267,6 +300,324 @@ function translatePhase(phase) {
     unknown: "Desconocida"
   };
   return map[phase] || phase || "Sin datos";
+}
+
+function buildFallbackConfigMap(atomicNumber) {
+  const map = new Map();
+  let remaining = atomicNumber;
+  ORBITAL_ORDER.forEach(({ n, l }) => {
+    if (remaining <= 0) return;
+    const capacity = ORBITAL_CAPACITY[l];
+    const value = Math.min(capacity, remaining);
+    map.set(`${n}${l}`, value);
+    remaining -= value;
+  });
+  return map;
+}
+
+function parseConfigMap(configText) {
+  const map = new Map();
+  if (!configText) return map;
+  const matches = configText.matchAll(/(\d)([spdf])(\d+)/g);
+  for (const match of matches) {
+    const key = `${match[1]}${match[2]}`;
+    map.set(key, Number(match[3]));
+  }
+  return map;
+}
+
+function configMapToText(map) {
+  const parts = [];
+  ORBITAL_ORDER.forEach(({ n, l }) => {
+    const key = `${n}${l}`;
+    const count = map.get(key);
+    if (count) parts.push(`${key}${count}`);
+  });
+  return parts.join(" ");
+}
+
+function formatElectronConfig(configText) {
+  if (!configText) return "Sin datos";
+  if (configText.includes("<sup>")) return configText;
+  return configText.replace(
+    /(\d)([spdf])(\d+)/g,
+    (_, n, l, count) => `${n}${l}<sup>${count}</sup>`
+  );
+}
+
+function getShellCounts(configText, atomicNumber) {
+  let configMap = parseConfigMap(configText);
+  if (!configMap.size && atomicNumber) {
+    configMap = buildFallbackConfigMap(atomicNumber);
+  }
+  const shellCounts = new Map();
+  configMap.forEach((count, key) => {
+    const n = Number(key[0]);
+    shellCounts.set(n, (shellCounts.get(n) || 0) + count);
+  });
+  return { shellCounts, configMap };
+}
+
+function renderBohrDiagram(details, base) {
+  if (!bohrDiagramEl) return;
+  const configText =
+    details?.electron_configuration ||
+    details?.electron_configuration_semantic ||
+    "";
+  const { shellCounts, configMap } = getShellCounts(configText, base?.atomic);
+  const maxShell = Math.max(1, ...shellCounts.keys());
+
+  bohrDiagramEl.innerHTML = "";
+  if (bohrLegendEl) bohrLegendEl.innerHTML = "";
+  const svgNS = "http://www.w3.org/2000/svg";
+  const size = 240;
+  const center = size / 2;
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+
+  const nucleus = document.createElementNS(svgNS, "circle");
+  nucleus.setAttribute("class", "bohr-nucleus");
+  nucleus.setAttribute("cx", String(center));
+  nucleus.setAttribute("cy", String(center));
+  nucleus.setAttribute("r", "16");
+  svg.appendChild(nucleus);
+
+  if (base?.symbol) {
+    const nucleusSymbol = document.createElementNS(svgNS, "text");
+    nucleusSymbol.setAttribute("x", String(center));
+    nucleusSymbol.setAttribute("y", String(center - 3));
+    nucleusSymbol.setAttribute("text-anchor", "middle");
+    nucleusSymbol.setAttribute("class", "bohr-nucleus-text");
+    nucleusSymbol.textContent = base.symbol;
+    svg.appendChild(nucleusSymbol);
+  }
+
+  if (typeof base?.atomic === "number") {
+    const nucleusAtomic = document.createElementNS(svgNS, "text");
+    nucleusAtomic.setAttribute("x", String(center));
+    nucleusAtomic.setAttribute("y", String(center + 9));
+    nucleusAtomic.setAttribute("text-anchor", "middle");
+    nucleusAtomic.setAttribute("class", "bohr-nucleus-atomic");
+    nucleusAtomic.textContent = String(base.atomic);
+    svg.appendChild(nucleusAtomic);
+  }
+
+  const maxRadius = 94;
+  const minRadius = 34;
+  const step = maxShell > 1 ? (maxRadius - minRadius) / (maxShell - 1) : 0;
+
+  for (let n = 1; n <= maxShell; n += 1) {
+    const radius = maxShell === 1 ? minRadius : minRadius + step * (n - 1);
+    const shell = document.createElementNS(svgNS, "circle");
+    shell.setAttribute("class", "bohr-shell");
+    shell.setAttribute("cx", String(center));
+    shell.setAttribute("cy", String(center));
+    shell.setAttribute("r", String(radius));
+    svg.appendChild(shell);
+
+    const electrons = shellCounts.get(n) || 0;
+    if (electrons > 0) {
+      const angleStep = (Math.PI * 2) / electrons;
+      const startAngle = (n * 0.7) % (Math.PI * 2);
+      const electronSlots = [];
+      ORBITAL_ORDER.forEach(({ n: orderN, l }) => {
+        if (orderN !== n) return;
+        const key = `${orderN}${l}`;
+        const count = configMap.get(key) || 0;
+        for (let i = 0; i < count; i += 1) {
+          electronSlots.push({ l, key });
+        }
+      });
+      for (let i = 0; i < electrons; i += 1) {
+        const angle = startAngle + i * angleStep;
+        const x = center + Math.cos(angle) * radius;
+        const y = center + Math.sin(angle) * radius;
+        const electron = document.createElementNS(svgNS, "circle");
+        electron.setAttribute("class", "bohr-electron");
+        electron.setAttribute("cx", x.toFixed(2));
+        electron.setAttribute("cy", y.toFixed(2));
+        electron.setAttribute("r", "3.2");
+        const slot = electronSlots[i];
+        if (slot) {
+          const colors = ORBITAL_COLORS[slot.l];
+          if (colors) {
+            electron.style.fill = colors.fill;
+            electron.style.stroke = colors.stroke;
+          }
+        }
+        svg.appendChild(electron);
+      }
+    }
+
+    const label = document.createElementNS(svgNS, "text");
+    label.setAttribute("class", "bohr-label");
+    label.setAttribute("x", String(center));
+    label.setAttribute("y", String(center - radius - 6));
+    label.textContent = `n=${n} (${electrons})`;
+    svg.appendChild(label);
+  }
+
+  bohrDiagramEl.appendChild(svg);
+
+  if (bohrLegendEl) {
+    const table = document.createElement("table");
+    const head = document.createElement("thead");
+    head.innerHTML = "<tr><th>Subnivel</th><th>Electrones</th></tr>";
+    table.appendChild(head);
+    const body = document.createElement("tbody");
+    ORBITAL_ORDER.forEach(({ n, l }) => {
+      const key = `${n}${l}`;
+      const count = configMap.get(key);
+      if (!count) return;
+      const row = document.createElement("tr");
+      const cellSub = document.createElement("td");
+      const dot = document.createElement("span");
+      dot.className = "bohr-dot";
+      const colors = ORBITAL_COLORS[l];
+      if (colors) {
+        dot.style.background = colors.fill;
+        dot.style.borderColor = colors.stroke;
+      }
+      const label = document.createElement("span");
+      label.innerHTML = formatElectronConfig(`${key}${count}`);
+      cellSub.appendChild(dot);
+      cellSub.appendChild(document.createTextNode(" "));
+      cellSub.appendChild(label);
+      const cellCount = document.createElement("td");
+      cellCount.textContent = String(count);
+      row.appendChild(cellSub);
+      row.appendChild(cellCount);
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    bohrLegendEl.appendChild(table);
+  }
+}
+
+function renderMoellerDiagram(details, base) {
+  if (!moellerDiagramEl) return;
+  const configText =
+    details?.electron_configuration ||
+    details?.electron_configuration_semantic ||
+    "";
+  let configMap = parseConfigMap(configText);
+  if (!configMap.size && base?.atomic) {
+    configMap = buildFallbackConfigMap(base.atomic);
+  }
+
+  moellerDiagramEl.innerHTML = "";
+
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("viewBox", "0 0 520 260");
+
+  const marker = document.createElementNS(svgNS, "marker");
+  marker.setAttribute("id", "moeller-arrowhead");
+  marker.setAttribute("markerWidth", "6");
+  marker.setAttribute("markerHeight", "6");
+  marker.setAttribute("refX", "5");
+  marker.setAttribute("refY", "3");
+  marker.setAttribute("orient", "auto");
+  const arrowPath = document.createElementNS(svgNS, "path");
+  arrowPath.setAttribute("d", "M0,0 L6,3 L0,6 Z");
+  arrowPath.setAttribute("fill", "rgba(238, 240, 246, 0.45)");
+  marker.appendChild(arrowPath);
+  const defs = document.createElementNS(svgNS, "defs");
+  defs.appendChild(marker);
+  svg.appendChild(defs);
+
+  const positions = new Map();
+  const columns = ["s", "p", "d", "f"];
+  const maxN = 7;
+  const colX = { s: 20, p: 150, d: 280, f: 410 };
+  const rowY = (n) => 20 + (n - 1) * 32;
+  const boxW = 58;
+  const boxH = 24;
+
+  for (let n = 1; n <= maxN; n += 1) {
+    columns.forEach((l) => {
+      const minN = l === "s" ? 1 : l === "p" ? 2 : l === "d" ? 3 : 4;
+      if (n < minN) return;
+      const key = `${n}${l}`;
+      const x = colX[l];
+      const y = rowY(n);
+      positions.set(key, { x, y, n, l });
+    });
+  }
+
+  const diagonals = new Map();
+  positions.forEach(({ n, l }, key) => {
+    const lIndex = columns.indexOf(l);
+    const sum = n + lIndex;
+    if (!diagonals.has(sum)) diagonals.set(sum, []);
+    diagonals.get(sum).push(key);
+  });
+
+  Array.from(diagonals.keys())
+    .sort((a, b) => a - b)
+    .forEach((sum) => {
+      const keys = diagonals.get(sum);
+      keys.sort((a, b) => positions.get(a).n - positions.get(b).n);
+      if (keys.length < 2) return;
+      const first = positions.get(keys[0]);
+      const last = positions.get(keys[keys.length - 1]);
+      const line = document.createElementNS(svgNS, "line");
+      line.setAttribute("x1", String(last.x + boxW / 2));
+      line.setAttribute("y1", String(last.y + boxH / 2));
+      line.setAttribute("x2", String(first.x + boxW / 2));
+      line.setAttribute("y2", String(first.y + boxH / 2));
+      line.setAttribute("class", "moeller-arrow");
+      line.setAttribute("marker-end", "url(#moeller-arrowhead)");
+      svg.appendChild(line);
+    });
+
+  positions.forEach(({ x, y, l }, key) => {
+    const count = configMap.get(key) || 0;
+    const capacity = ORBITAL_CAPACITY[l];
+    const rect = document.createElementNS(svgNS, "rect");
+    rect.setAttribute("x", String(x));
+    rect.setAttribute("y", String(y));
+    rect.setAttribute("width", String(boxW));
+    rect.setAttribute("height", String(boxH));
+    rect.setAttribute("rx", "6");
+    rect.setAttribute("class", "moeller-box");
+    if (count > 0) rect.classList.add("filled");
+    if (count > 0 && count < capacity) rect.classList.add("partial");
+    svg.appendChild(rect);
+
+    const label = document.createElementNS(svgNS, "text");
+    label.setAttribute("x", String(x + boxW / 2));
+    label.setAttribute("y", String(y + 9));
+    label.setAttribute("class", "moeller-label");
+    const baseSpan = document.createElementNS(svgNS, "tspan");
+    baseSpan.textContent = key;
+    label.appendChild(baseSpan);
+    if (count > 0) {
+      const supSpan = document.createElementNS(svgNS, "tspan");
+      supSpan.setAttribute("baseline-shift", "super");
+      supSpan.setAttribute("font-size", "9");
+      supSpan.textContent = String(count);
+      label.appendChild(supSpan);
+    }
+    svg.appendChild(label);
+
+    const countText = document.createElementNS(svgNS, "text");
+    countText.setAttribute("x", String(x + boxW / 2));
+    countText.setAttribute("y", String(y + 14));
+    countText.setAttribute("class", "moeller-count");
+    countText.textContent = `${count}/${capacity}`;
+    svg.appendChild(countText);
+  });
+
+  moellerDiagramEl.appendChild(svg);
+
+  if (moellerExplainEl) {
+    const configReadable = formatElectronConfig(
+      configText || configMapToText(configMap) || "-"
+    );
+    const atomic = base?.atomic ? `Z = ${base.atomic}` : "Z = ?";
+    moellerExplainEl.innerHTML = `${atomic} → se llenan los orbitales en orden de energía (diagonales). Resultado: ${configReadable}.`;
+  }
 }
 
 function buildBaseGrid(container) {
@@ -367,19 +718,27 @@ function applyElementCell(cell, el, showContent) {
 
 function showElementInfo(symbol, cell) {
   const base = ELEMENTS.find((el) => el.symbol === symbol);
-  const details = detailsBySymbol.get(symbol);
+  let details = detailsBySymbol.get(symbol);
   if (!base) return;
+  const shouldRevealSymbol = !tableEl.classList.contains("filled");
+  if (!details || (details.number && details.number !== base.atomic)) {
+    details = detailsByAtomic.get(base.atomic) || details;
+  }
 
   if (infoSelectedCell) {
     infoSelectedCell.classList.remove("info-selected");
-    const prevSymbol = infoSelectedCell.querySelector(".symbol");
-    if (prevSymbol) prevSymbol.textContent = "";
+    if (shouldRevealSymbol) {
+      const prevSymbol = infoSelectedCell.querySelector(".symbol");
+      if (prevSymbol) prevSymbol.textContent = "";
+    }
   }
   infoSelectedCell = cell;
   if (infoSelectedCell) {
     infoSelectedCell.classList.add("info-selected");
-    const currentSymbol = infoSelectedCell.querySelector(".symbol");
-    if (currentSymbol) currentSymbol.textContent = base.symbol;
+    if (shouldRevealSymbol) {
+      const currentSymbol = infoSelectedCell.querySelector(".symbol");
+      if (currentSymbol) currentSymbol.textContent = base.symbol;
+    }
   }
 
   infoFloat.classList.add("open");
@@ -395,10 +754,13 @@ function showElementInfo(symbol, cell) {
   infoPhaseEl.textContent = translatePhase(details?.phase) || "Sin datos";
   infoGroupPeriodEl.textContent = `${base.group} / ${base.period}`;
   infoDiscoveredEl.textContent = details?.discovered_by || "Desconocido";
-  infoConfigEl.textContent =
-    details?.electron_configuration_semantic ||
+  infoConfigEl.innerHTML = formatElectronConfig(
     details?.electron_configuration ||
-    "Sin datos";
+      details?.electron_configuration_semantic ||
+      "Sin datos"
+  );
+  renderMoellerDiagram(details, base);
+  renderBohrDiagram(details, base);
   const cachedSummary = spanishSummaryCache.get(symbol);
   infoSummaryEl.textContent =
     cachedSummary || "Cargando informacion adicional...";
@@ -417,10 +779,13 @@ function showElementInfo(symbol, cell) {
 }
 
 function hideElementInfo() {
+  const shouldRevealSymbol = !tableEl.classList.contains("filled");
   if (infoSelectedCell) {
     infoSelectedCell.classList.remove("info-selected");
-    const symbol = infoSelectedCell.querySelector(".symbol");
-    if (symbol) symbol.textContent = "";
+    if (shouldRevealSymbol) {
+      const symbol = infoSelectedCell.querySelector(".symbol");
+      if (symbol) symbol.textContent = "";
+    }
     infoSelectedCell = null;
   }
   infoFloat.classList.remove("open");
@@ -859,7 +1224,12 @@ async function loadDetails() {
             return response.json();
           })();
     if (Array.isArray(data.elements)) {
-      data.elements.forEach((el) => detailsBySymbol.set(el.symbol, el));
+      data.elements.forEach((el) => {
+        detailsBySymbol.set(el.symbol, el);
+        if (typeof el.number === "number") {
+          detailsByAtomic.set(el.number, el);
+        }
+      });
     }
   } catch (error) {
     setMessage("No se pudo cargar la informacion detallada.", "error");
