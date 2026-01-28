@@ -163,6 +163,9 @@ const infoConfigEl = document.getElementById("info-config");
 const infoSummaryEl = document.getElementById("info-summary");
 const moellerDiagramEl = document.getElementById("moeller-diagram");
 const moellerExplainEl = document.getElementById("moeller-explain");
+const moellerElementNameEl = document.getElementById("moeller-element-name");
+const moellerElementSymbolEl = document.getElementById("moeller-element-symbol");
+const moellerElementAtomicEl = document.getElementById("moeller-element-atomic");
 const bohrDiagramEl = document.getElementById("bohr-diagram");
 const bohrLegendEl = document.getElementById("bohr-legend");
 
@@ -280,6 +283,8 @@ function translateFamily(category) {
   const map = {
     "alkali metal": "metal alcalino",
     "alkaline earth metal": "alcalinoterreo",
+    "diatomic nonmetal": "no metal diatómico",
+    "polyatomic nonmetal": "no metal poliatómico",
     "transition metal": "metal de transicion",
     "post-transition metal": "metal post-transicion",
     metalloid: "metaloide",
@@ -505,7 +510,9 @@ function renderMoellerDiagram(details, base) {
     configMap = buildFallbackConfigMap(base.atomic);
   }
 
+  const summary = moellerDiagramEl.querySelector(".moeller-summary");
   moellerDiagramEl.innerHTML = "";
+  if (summary) moellerDiagramEl.appendChild(summary);
 
   const svgNS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(svgNS, "svg");
@@ -759,6 +766,10 @@ function showElementInfo(symbol, cell) {
       details?.electron_configuration_semantic ||
       "Sin datos"
   );
+  if (moellerElementNameEl) moellerElementNameEl.textContent = base.name;
+  if (moellerElementSymbolEl) moellerElementSymbolEl.textContent = base.symbol;
+  if (moellerElementAtomicEl)
+    moellerElementAtomicEl.textContent = `Z = ${base.atomic}`;
   renderMoellerDiagram(details, base);
   renderBohrDiagram(details, base);
   const cachedSummary = spanishSummaryCache.get(symbol);
